@@ -1,0 +1,69 @@
+// Prisma schema - Aqua Vita Access Control
+// Local SQLite storage for authentication, credentials and settings
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String       @id @default(cuid())
+  role         String       // 'propietario' | 'admin_limitado' | 'produccion'
+  username     String       @unique
+  displayName  String
+  passwordHash String?
+  active       Boolean      @default(true)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  credentials  Credential[]
+}
+
+model Credential {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialId String   @unique // base64url of the credential id
+  publicKey    String   // base64url encoded CBOR
+  counter      Int      @default(0)
+  transports   String   // comma separated list
+  deviceType   String?
+  createdAt    DateTime @default(now())
+}
+
+model Setting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+model PendingChallenge {
+  id        String   @id @default(cuid())
+  challenge String
+  userId    String?
+  purpose   String   // 'register' | 'verify'
+  createdAt DateTime @default(now())
+
+  @@index([challenge])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  userName   String
+  userRole   String?
+  action     String   // e.g. 'solicitud.aprobar', 'solicitud.rechazar', 'solicitud.editar', 'produccion.editar', 'password.cambiar', 'fingerprint.registrar', 'fingerprint.eliminar', 'login', 'logout'
+  targetType String   // 'solicitud' | 'movimiento_produccion' | 'user' | 'credential' | 'session'
+  targetId   String?
+  before     String?  // JSON snapshot of state before the action
+  after      String?  // JSON snapshot of state after the action
+  reason     String?  // optional reason/note provided by the user
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([targetType, targetId])
+  @@index([createdAt])
+}
