@@ -1,0 +1,54 @@
+name: Compilar AQUA VITA APK
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: URL HTTPS del sistema (opcional si APP_URL esta configurada)
+        required: false
+        type: string
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    env:
+      APP_URL: ${{ inputs.app_url || vars.APP_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - name: Configurar URL HTTPS
+        working-directory: mobile
+        run: node configure.cjs
+      - name: Instalar SDK Android
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+      - name: Instalar Capacitor
+        working-directory: mobile
+        run: npm install --no-audit --no-fund
+      - name: Generar Android
+        working-directory: mobile
+        run: |
+          npx cap add android
+          npx cap sync android
+      - name: Compilar APK
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+      - name: Preparar APK
+        run: |
+          mkdir -p release
+          cp mobile/android/app/build/outputs/apk/debug/app-debug.apk release/AQUA-VITA.apk
+          test -s release/AQUA-VITA.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AQUA-VITA-ANDROID
+          path: release/AQUA-VITA.apk
+          if-no-files-found: error
+          retention-days: 30
